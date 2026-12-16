@@ -8,6 +8,8 @@ internal static class Templates
 
     public static string ArgumentProcessorAttribute { get; } = Read("Templates.ArgumentProcessorAttribute.cs");
 
+    public static string IArgumentProcessor { get; } = Read("Templates.IArgumentProcessor.cs");
+
     public static string ArgumentHandlerAttribute { get; } = Read("Templates.ArgumentHandlerAttribute.cs");
 
     public static string IArgumentHandler { get; } = Read("Templates.IArgumentHandler.cs");

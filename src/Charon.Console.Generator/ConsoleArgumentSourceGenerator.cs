@@ -24,6 +24,7 @@ public sealed class ConsoleArgumentSourceGenerator : IIncrementalGenerator
 
             GenerateSource(spc, classModel);
 
+            spc.AddSource($"{nameof(Templates.IArgumentProcessor)}.g.cs", Templates.IArgumentProcessor);
             spc.AddSource($"{nameof(Templates.ArgumentHandlerAttribute)}.g.cs", Templates.ArgumentHandlerAttribute);
             spc.AddSource($"{nameof(Templates.IArgumentHandler)}.g.cs", Templates.IArgumentHandler);
             spc.AddSource($"{nameof(Templates.IGlobalOptions)}.g.cs", Templates.IGlobalOptions);
@@ -110,8 +111,10 @@ public sealed class ConsoleArgumentSourceGenerator : IIncrementalGenerator
     private static void GenerateSource(SourceProductionContext context, ArgumentProcessorModel classModel)
     {
         string source = $$""""
-{{classModel.Accessibility}}static partial class {{classModel.Name}}{{classModel.TypeParameters}}
+{{classModel.Accessibility}}partial class {{classModel.Name}}{{classModel.TypeParameters}} : global::Charon.Console.IArgumentProcessor
 {
+    public global::System.Collections.Frozen.FrozenDictionary<string, global::System.Type> Handlers { get; } = global::System.Collections.Frozen.FrozenDictionary<string, global::System.Type>.Empty;
+
     public static void Sample()
     {
         global::System.Console.WriteLine("""

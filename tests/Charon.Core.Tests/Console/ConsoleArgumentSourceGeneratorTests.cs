@@ -53,7 +53,7 @@ public sealed class ConsoleArgumentSourceGeneratorTests
 
         var sampleFile = outputFiles.First(f => f.HintName == "TestApp.ArgumentProcessor.Sample.g.cs");
         Assert.Contains("namespace TestApp;", sampleFile.SourceText);
-        Assert.Contains("public static partial class ArgumentProcessor", sampleFile.SourceText);
+        Assert.Contains("public partial class ArgumentProcessor : global::Charon.Console.IArgumentProcessor", sampleFile.SourceText);
         Assert.Contains("public static void Sample()", sampleFile.SourceText);
         Assert.Contains($$""""
         global::System.Console.WriteLine("""
@@ -102,7 +102,7 @@ public sealed class ConsoleArgumentSourceGeneratorTests
         Assert.Contains(outputFiles, f => f.HintName == "TestApp.ArgumentProcessor.Sample.g.cs");
 
         var sampleFile = outputFiles.First(f => f.HintName == "TestApp.ArgumentProcessor.Sample.g.cs");
-        Assert.Contains("public static partial class ArgumentProcessor", sampleFile.SourceText);
+        Assert.Contains("public partial class ArgumentProcessor : global::Charon.Console.IArgumentProcessor", sampleFile.SourceText);
         Assert.Contains("public static void Sample()", sampleFile.SourceText);
     }
 
@@ -123,7 +123,7 @@ public sealed class ConsoleArgumentSourceGeneratorTests
 
         var sampleFile = outputFiles.First(f => f.HintName == "TestApp.CliArguments.Sample.g.cs");
         Assert.Contains("namespace TestApp;", sampleFile.SourceText);
-        Assert.Contains("public static partial class CliArguments", sampleFile.SourceText);
+        Assert.Contains("public partial class CliArguments : global::Charon.Console.IArgumentProcessor", sampleFile.SourceText);
         Assert.Contains("public static void Sample()", sampleFile.SourceText);
         Assert.Contains($$""""
         global::System.Console.WriteLine("""
@@ -146,7 +146,7 @@ public sealed class ConsoleArgumentSourceGeneratorTests
         Assert.Contains(outputFiles, f => f.HintName == "TestApp.FullyQualifiedArgs.Sample.g.cs");
 
         var sampleFile = outputFiles.First(f => f.HintName == "TestApp.FullyQualifiedArgs.Sample.g.cs");
-        Assert.Contains("public static partial class FullyQualifiedArgs", sampleFile.SourceText);
+        Assert.Contains("public partial class FullyQualifiedArgs : global::Charon.Console.IArgumentProcessor", sampleFile.SourceText);
         Assert.Contains("public static void Sample()", sampleFile.SourceText);
     }
 
@@ -167,7 +167,7 @@ public sealed class ConsoleArgumentSourceGeneratorTests
 
         var sampleFile = outputFiles.First(f => f.HintName == "GlobalArgumentProcessor.Sample.g.cs");
         Assert.DoesNotContain("namespace ", sampleFile.SourceText);
-        Assert.Contains("public static partial class GlobalArgumentProcessor", sampleFile.SourceText);
+        Assert.Contains("public partial class GlobalArgumentProcessor : global::Charon.Console.IArgumentProcessor", sampleFile.SourceText);
         Assert.Contains("public static void Sample()", sampleFile.SourceText);
     }
 
@@ -181,7 +181,7 @@ public sealed class ConsoleArgumentSourceGeneratorTests
 
             namespace TestApp;
 
-            public static partial class SplitHandler
+            public partial class SplitHandler
             {
                 public static void PartOne() {}
             }
@@ -190,7 +190,7 @@ public sealed class ConsoleArgumentSourceGeneratorTests
         const string file2 = """
             namespace TestApp;
 
-            public static partial class SplitHandler
+            public partial class SplitHandler
             {
                 public static void PartTwo() => Sample();
             }
