@@ -10,11 +10,11 @@
   <ItemGroup>
     <PackageReference Include="Figgle" Version="0.6.6" GeneratePathProperty="true" />
     <PackageReference Include="Figgle.Fonts" Version="0.6.6" GeneratePathProperty="true" />
-    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="5.9.0">
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="5.13.0">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0">
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0">
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
   </ItemGroup>
