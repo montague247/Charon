@@ -241,6 +241,101 @@ public sealed class ConsoleArgumentSourceGeneratorTests
         Assert.DoesNotContain(outputFiles, f => f.HintName.EndsWith(".Sample.g.cs"));
     }
 
+    [Fact]
+    public void Generator_PopulatesHandlersDictionary_ForTypesWithArgumentHandlerAttribute()
+    {
+        const string userSource = """
+            using Charon.Console;
+
+            [assembly: ArgumentProcessor]
+
+            namespace Other
+            {
+                [global::System.AttributeUsage(global::System.AttributeTargets.Class)]
+                public sealed class ArgumentHandlerAttribute(string? name, string description) : global::System.Attribute
+                {
+                    public string? Name { get; } = name;
+                    public string Description { get; } = description;
+                }
+            }
+
+            namespace TestApp
+            {
+                [ArgumentHandler("run", "Run command")]
+                public sealed class RunHandler
+                {
+                }
+
+                [ArgumentHandlerAttribute("build", "Build command")]
+                public sealed class BuildHandler
+                {
+                }
+
+                [ArgumentHandler(null, "Default command")]
+                public sealed class DefaultHandler
+                {
+                }
+
+                [ArgumentHandler(description: "Named arg command", name: "named")]
+                public sealed class NamedHandler
+                {
+                }
+
+                [Charon.Console.ArgumentHandler("fq", "Fully qualified")]
+                public sealed class FullyQualifiedHandler
+                {
+                }
+
+                [Other.ArgumentHandler("ignored", "Unrelated attribute")]
+                public sealed class IgnoredHandler
+                {
+                }
+
+                public sealed class PlainClass
+                {
+                }
+            }
+            """;
+
+        var (diagnostics, outputFiles, compilation) = RunGenerator(userSource);
+
+        Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+
+        var sampleFile = Assert.Single(outputFiles, f => f.HintName == "TestApp.ArgumentProcessor.Sample.g.cs");
+        Assert.Contains("new(\"\", typeof(global::TestApp.DefaultHandler))", sampleFile.SourceText);
+        Assert.Contains("new(\"build\", typeof(global::TestApp.BuildHandler))", sampleFile.SourceText);
+        Assert.Contains("new(\"fq\", typeof(global::TestApp.FullyQualifiedHandler))", sampleFile.SourceText);
+        Assert.Contains("new(\"named\", typeof(global::TestApp.NamedHandler))", sampleFile.SourceText);
+        Assert.Contains("new(\"run\", typeof(global::TestApp.RunHandler))", sampleFile.SourceText);
+        Assert.DoesNotContain("IgnoredHandler", sampleFile.SourceText);
+        Assert.DoesNotContain("PlainClass", sampleFile.SourceText);
+    }
+
+    [Fact]
+    public void Generator_UsesEmptyHandlersDictionary_WhenNoHandlersExist()
+    {
+        const string userSource = """
+            using Charon.Console;
+
+            [assembly: ArgumentProcessor]
+
+            namespace TestApp;
+
+            public sealed class NotAHandler
+            {
+            }
+            """;
+
+        var (diagnostics, outputFiles, compilation) = RunGenerator(userSource);
+
+        Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+
+        var sampleFile = Assert.Single(outputFiles, f => f.HintName == "TestApp.ArgumentProcessor.Sample.g.cs");
+        Assert.Contains("= global::System.Collections.Frozen.FrozenDictionary<string, global::System.Type>.Empty;", sampleFile.SourceText);
+    }
+
     private static (ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<(string HintName, string SourceText)> OutputFiles, Compilation OutputCompilation) RunGenerator(params string[] sources)
         => RunGeneratorWithAssemblyName("TestApp", sources);
 

@@ -1,6 +1,5 @@
 #nullable enable
 
-using System;
 using System.Collections.Frozen;
 
 namespace Charon.Console;
