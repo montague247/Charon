@@ -1,6 +1,5 @@
 using System.Collections.Immutable;
 using Charon.Console;
-using Charon.Generator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -45,25 +44,21 @@ public sealed class ConsoleArgumentSourceGeneratorTests
         Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Contains(outputFiles, f => f.HintName == "ArgumentProcessorAttribute.g.cs");
+        Assert.Single(outputFiles, f => f.HintName == "IArgumentProcessor.g.cs");
         var handlerAttrFile = Assert.Single(outputFiles, f => f.HintName == "ArgumentHandlerAttribute.g.cs");
         Assert.Contains("public sealed class ArgumentHandlerAttribute(string? name, string description) : Attribute", handlerAttrFile.SourceText);
         Assert.Single(outputFiles, f => f.HintName == "IArgumentHandler.g.cs");
         Assert.Single(outputFiles, f => f.HintName == "IGlobalOptions.g.cs");
-        Assert.Contains(outputFiles, f => f.HintName == "TestApp.ArgumentProcessor.Sample.g.cs");
+        Assert.Contains(outputFiles, f => f.HintName == "TestApp.ArgumentProcessor.g.cs");
 
-        var sampleFile = outputFiles.First(f => f.HintName == "TestApp.ArgumentProcessor.Sample.g.cs");
-        Assert.Contains("namespace TestApp;", sampleFile.SourceText);
-        Assert.Contains("public partial class ArgumentProcessor : global::Charon.Console.IArgumentProcessor", sampleFile.SourceText);
-        Assert.Contains("public static void Sample()", sampleFile.SourceText);
-        Assert.Contains($$""""
-        global::System.Console.WriteLine("""
-{{Banner.Create("TestApp")}}
-""");
-"""", sampleFile.SourceText);
+        var generatedFile = outputFiles.First(f => f.HintName == "TestApp.ArgumentProcessor.g.cs");
+        Assert.Contains("namespace TestApp;", generatedFile.SourceText);
+        Assert.Contains("public partial class ArgumentProcessor : global::Charon.Console.IArgumentProcessor", generatedFile.SourceText);
+        Assert.Contains("public global::System.Collections.Frozen.FrozenDictionary<string, global::System.Type> Handlers { get; }", generatedFile.SourceText);
     }
 
     [Fact]
-    public void Generator_GeneratesSampleMethod_UsesFormattedProjectNameWhenApplicationNotSpecified()
+    public void Generator_GeneratesProcessor_UsesProjectNamespace()
     {
         const string userSource = """
             using Charon.Console;
@@ -75,19 +70,14 @@ public sealed class ConsoleArgumentSourceGeneratorTests
 
         Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
-        Assert.Contains(outputFiles, f => f.HintName == "Charon.Cli.ArgumentProcessor.Sample.g.cs");
+        Assert.Contains(outputFiles, f => f.HintName == "Charon.Cli.ArgumentProcessor.g.cs");
 
-        var sampleFile = outputFiles.First(f => f.HintName == "Charon.Cli.ArgumentProcessor.Sample.g.cs");
-        Assert.Contains("namespace Charon.Cli;", sampleFile.SourceText);
-        Assert.Contains($$""""
-        global::System.Console.WriteLine("""
-{{Banner.Create("Charon CLI")}}
-""");
-"""", sampleFile.SourceText);
+        var generatedFile = outputFiles.First(f => f.HintName == "Charon.Cli.ArgumentProcessor.g.cs");
+        Assert.Contains("namespace Charon.Cli;", generatedFile.SourceText);
     }
 
     [Fact]
-    public void Generator_GeneratesSampleMethod_ForAttributeWithoutAttributeSuffix()
+    public void Generator_GeneratesProcessor_ForAttributeWithoutAttributeSuffix()
     {
         const string userSource = """
             using Charon.Console;
@@ -99,15 +89,15 @@ public sealed class ConsoleArgumentSourceGeneratorTests
 
         Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
-        Assert.Contains(outputFiles, f => f.HintName == "TestApp.ArgumentProcessor.Sample.g.cs");
+        Assert.Contains(outputFiles, f => f.HintName == "TestApp.ArgumentProcessor.g.cs");
 
-        var sampleFile = outputFiles.First(f => f.HintName == "TestApp.ArgumentProcessor.Sample.g.cs");
-        Assert.Contains("public partial class ArgumentProcessor : global::Charon.Console.IArgumentProcessor", sampleFile.SourceText);
-        Assert.Contains("public static void Sample()", sampleFile.SourceText);
+        var generatedFile = outputFiles.First(f => f.HintName == "TestApp.ArgumentProcessor.g.cs");
+        Assert.Contains("public partial class ArgumentProcessor : global::Charon.Console.IArgumentProcessor", generatedFile.SourceText);
+        Assert.Contains("public global::System.Collections.Frozen.FrozenDictionary<string, global::System.Type> Handlers { get; }", generatedFile.SourceText);
     }
 
     [Fact]
-    public void Generator_GeneratesSampleMethod_ForCustomName()
+    public void Generator_GeneratesProcessor_ForCustomName()
     {
         const string userSource = """
             using Charon.Console;
@@ -119,21 +109,16 @@ public sealed class ConsoleArgumentSourceGeneratorTests
 
         Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
-        Assert.Contains(outputFiles, f => f.HintName == "TestApp.CliArguments.Sample.g.cs");
+        Assert.Contains(outputFiles, f => f.HintName == "TestApp.CliArguments.g.cs");
 
-        var sampleFile = outputFiles.First(f => f.HintName == "TestApp.CliArguments.Sample.g.cs");
-        Assert.Contains("namespace TestApp;", sampleFile.SourceText);
-        Assert.Contains("public partial class CliArguments : global::Charon.Console.IArgumentProcessor", sampleFile.SourceText);
-        Assert.Contains("public static void Sample()", sampleFile.SourceText);
-        Assert.Contains($$""""
-        global::System.Console.WriteLine("""
-{{Banner.Create("CLI Parser")}}
-""");
-"""", sampleFile.SourceText);
+        var generatedFile = outputFiles.First(f => f.HintName == "TestApp.CliArguments.g.cs");
+        Assert.Contains("namespace TestApp;", generatedFile.SourceText);
+        Assert.Contains("public partial class CliArguments : global::Charon.Console.IArgumentProcessor", generatedFile.SourceText);
+        Assert.Contains("public global::System.Collections.Frozen.FrozenDictionary<string, global::System.Type> Handlers { get; }", generatedFile.SourceText);
     }
 
     [Fact]
-    public void Generator_GeneratesSampleMethod_ForFullyQualifiedAttribute()
+    public void Generator_GeneratesProcessor_ForFullyQualifiedAttribute()
     {
         const string userSource = """
             [assembly: Charon.Console.ArgumentProcessorAttribute("CLI Parser", "FullyQualifiedArgs", CaseSensitive = true)]
@@ -143,15 +128,15 @@ public sealed class ConsoleArgumentSourceGeneratorTests
 
         Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
-        Assert.Contains(outputFiles, f => f.HintName == "TestApp.FullyQualifiedArgs.Sample.g.cs");
+        Assert.Contains(outputFiles, f => f.HintName == "TestApp.FullyQualifiedArgs.g.cs");
 
-        var sampleFile = outputFiles.First(f => f.HintName == "TestApp.FullyQualifiedArgs.Sample.g.cs");
-        Assert.Contains("public partial class FullyQualifiedArgs : global::Charon.Console.IArgumentProcessor", sampleFile.SourceText);
-        Assert.Contains("public static void Sample()", sampleFile.SourceText);
+        var generatedFile = outputFiles.First(f => f.HintName == "TestApp.FullyQualifiedArgs.g.cs");
+        Assert.Contains("public partial class FullyQualifiedArgs : global::Charon.Console.IArgumentProcessor", generatedFile.SourceText);
+        Assert.Contains("public global::System.Collections.Frozen.FrozenDictionary<string, global::System.Type> Handlers { get; }", generatedFile.SourceText);
     }
 
     [Fact]
-    public void Generator_GeneratesSampleMethod_ForGlobalNamespaceWhenAssemblyNameIsNull()
+    public void Generator_GeneratesProcessor_ForGlobalNamespaceWhenAssemblyNameIsNull()
     {
         const string userSource = """
             using Charon.Console;
@@ -163,12 +148,12 @@ public sealed class ConsoleArgumentSourceGeneratorTests
 
         Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
-        Assert.Contains(outputFiles, f => f.HintName == "GlobalArgumentProcessor.Sample.g.cs");
+        Assert.Contains(outputFiles, f => f.HintName == "GlobalArgumentProcessor.g.cs");
 
-        var sampleFile = outputFiles.First(f => f.HintName == "GlobalArgumentProcessor.Sample.g.cs");
-        Assert.DoesNotContain("namespace ", sampleFile.SourceText);
-        Assert.Contains("public partial class GlobalArgumentProcessor : global::Charon.Console.IArgumentProcessor", sampleFile.SourceText);
-        Assert.Contains("public static void Sample()", sampleFile.SourceText);
+        var generatedFile = outputFiles.First(f => f.HintName == "GlobalArgumentProcessor.g.cs");
+        Assert.DoesNotContain("namespace ", generatedFile.SourceText);
+        Assert.Contains("public partial class GlobalArgumentProcessor : global::Charon.Console.IArgumentProcessor", generatedFile.SourceText);
+        Assert.Contains("public global::System.Collections.Frozen.FrozenDictionary<string, global::System.Type> Handlers { get; }", generatedFile.SourceText);
     }
 
     [Fact]
@@ -192,7 +177,7 @@ public sealed class ConsoleArgumentSourceGeneratorTests
 
             public partial class SplitHandler
             {
-                public static void PartTwo() => Sample();
+                public int PartTwo() => Handlers.Count;
             }
             """;
 
@@ -200,7 +185,7 @@ public sealed class ConsoleArgumentSourceGeneratorTests
 
         Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
-        Assert.Single(outputFiles, f => f.HintName == "TestApp.SplitHandler.Sample.g.cs");
+        Assert.Single(outputFiles, f => f.HintName == "TestApp.SplitHandler.g.cs");
     }
 
     [Fact]
@@ -217,7 +202,8 @@ public sealed class ConsoleArgumentSourceGeneratorTests
         var (diagnostics, outputFiles, _) = RunGenerator(userSource);
 
         Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
-        Assert.DoesNotContain(outputFiles, f => f.HintName.EndsWith(".Sample.g.cs"));
+        Assert.DoesNotContain(outputFiles, f => f.HintName == "TestApp.NoAttributeClass.g.cs");
+        Assert.DoesNotContain(outputFiles, f => f.HintName == "IArgumentProcessor.g.cs");
     }
 
     [Fact]
@@ -238,7 +224,8 @@ public sealed class ConsoleArgumentSourceGeneratorTests
         var (diagnostics, outputFiles, _) = RunGenerator(userSource);
 
         Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
-        Assert.DoesNotContain(outputFiles, f => f.HintName.EndsWith(".Sample.g.cs"));
+        Assert.DoesNotContain(outputFiles, f => f.HintName == "TestApp.UnrelatedAttributeClass.g.cs");
+        Assert.DoesNotContain(outputFiles, f => f.HintName == "IArgumentProcessor.g.cs");
     }
 
     [Fact]
@@ -302,14 +289,14 @@ public sealed class ConsoleArgumentSourceGeneratorTests
         Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
 
-        var sampleFile = Assert.Single(outputFiles, f => f.HintName == "TestApp.ArgumentProcessor.Sample.g.cs");
-        Assert.Contains("new(\"\", typeof(global::TestApp.DefaultHandler))", sampleFile.SourceText);
-        Assert.Contains("new(\"build\", typeof(global::TestApp.BuildHandler))", sampleFile.SourceText);
-        Assert.Contains("new(\"fq\", typeof(global::TestApp.FullyQualifiedHandler))", sampleFile.SourceText);
-        Assert.Contains("new(\"named\", typeof(global::TestApp.NamedHandler))", sampleFile.SourceText);
-        Assert.Contains("new(\"run\", typeof(global::TestApp.RunHandler))", sampleFile.SourceText);
-        Assert.DoesNotContain("IgnoredHandler", sampleFile.SourceText);
-        Assert.DoesNotContain("PlainClass", sampleFile.SourceText);
+        var generatedFile = Assert.Single(outputFiles, f => f.HintName == "TestApp.ArgumentProcessor.g.cs");
+        Assert.Contains("new(\"\", typeof(global::TestApp.DefaultHandler))", generatedFile.SourceText);
+        Assert.Contains("new(\"build\", typeof(global::TestApp.BuildHandler))", generatedFile.SourceText);
+        Assert.Contains("new(\"fq\", typeof(global::TestApp.FullyQualifiedHandler))", generatedFile.SourceText);
+        Assert.Contains("new(\"named\", typeof(global::TestApp.NamedHandler))", generatedFile.SourceText);
+        Assert.Contains("new(\"run\", typeof(global::TestApp.RunHandler))", generatedFile.SourceText);
+        Assert.DoesNotContain("IgnoredHandler", generatedFile.SourceText);
+        Assert.DoesNotContain("PlainClass", generatedFile.SourceText);
     }
 
     [Fact]
@@ -332,8 +319,8 @@ public sealed class ConsoleArgumentSourceGeneratorTests
         Assert.Empty(diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
         Assert.Empty(compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
 
-        var sampleFile = Assert.Single(outputFiles, f => f.HintName == "TestApp.ArgumentProcessor.Sample.g.cs");
-        Assert.Contains("= global::System.Collections.Frozen.FrozenDictionary<string, global::System.Type>.Empty;", sampleFile.SourceText);
+        var generatedFile = Assert.Single(outputFiles, f => f.HintName == "TestApp.ArgumentProcessor.g.cs");
+        Assert.Contains("= global::System.Collections.Frozen.FrozenDictionary<string, global::System.Type>.Empty;", generatedFile.SourceText);
     }
 
     private static (ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<(string HintName, string SourceText)> OutputFiles, Compilation OutputCompilation) RunGenerator(params string[] sources)
