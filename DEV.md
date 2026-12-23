@@ -99,6 +99,13 @@ All `.NET` libraries (`Charon.Core`, `Charon.Dojo`, `Charon.Elastic`, `Charon.Ho
 
 ## Creating a Release
 
+Run the interactive release helper script from the repository root:
+```bash
+./release.sh
+```
+It displays the current version from [version.json](version.json), prompts for the new SemVer version, updates and commits `version.json` (if changed), pushes the branch, and creates and pushes the matching `v*` Git tag.
+
+Or manually:
 1. Update `"version"` in [version.json](version.json) (e.g., `"1.0.0"` → `"1.1.0"`, or `"1.1.0-rc.1"` for a prerelease) and commit/merge to `main`:
    ```bash
    git add version.json
