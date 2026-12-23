@@ -155,15 +155,28 @@ jobs:
             --api-key "${GH_TOKEN}" \
             --skip-duplicate
 
+      - name: Check NuGet.org Configuration
+        id: nuget_config
+        env:
+          VAR_NUGET_USER: ${{ vars.NUGET_USER }}
+          SECRET_NUGET_USER: ${{ secrets.NUGET_USER }}
+        run: |
+          if [[ -n "$VAR_NUGET_USER" || -n "$SECRET_NUGET_USER" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "NUGET_USER is not configured; skipping NuGet.org Trusted Publishing."
+          fi
+
       - name: NuGet.org Login (Trusted Publishing)
-        if: vars.NUGET_USER != '' || secrets.NUGET_USER != ''
+        if: steps.nuget_config.outputs.enabled == 'true'
         id: nuget_login
         uses: NuGet/login@v1
         with:
           user: ${{ vars.NUGET_USER || secrets.NUGET_USER }}
 
       - name: Publish to NuGet.org
-        if: vars.NUGET_USER != '' || secrets.NUGET_USER != ''
+        if: steps.nuget_config.outputs.enabled == 'true'
         env:
           NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
         run: |
@@ -171,8 +184,3 @@ jobs:
             --source "https://api.nuget.org/v3/index.json" \
             --api-key "${NUGET_API_KEY}" \
             --skip-duplicate
-
-      - name: Skip NuGet.org Publish Notice
-        if: vars.NUGET_USER == '' && secrets.NUGET_USER == ''
-        run: |
-          echo "NUGET_USER is not configured; skipping NuGet.org Trusted Publishing."
