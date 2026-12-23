@@ -56,7 +56,7 @@
     "eslint-plugin-react": {
       "eslint": "$eslint"
     },
-    "postcss-selector-parser": "^7.1.6"
+    "postcss-selector-parser": "^7.1.8"
   },
   "allowScripts": {
     "unrs-resolver@1.12.2": true

@@ -126,3 +126,43 @@ jobs:
             args+=(--prerelease)
           fi
           gh release create "${args[@]}" ./artifacts/packages/*.nupkg
+
+  publish-packages:
+    needs: [build-test, release]
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Download NuGet Packages
+        uses: actions/download-artifact@v8
+        with:
+          name: nuget-packages
+          path: ./artifacts/packages
+
+      - name: Publish to GitHub Packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          dotnet nuget push "./artifacts/packages/*.nupkg" \
+            --source "https://nuget.pkg.github.com/${OWNER}/index.json" \
+            --api-key "${GH_TOKEN}" \
+            --skip-duplicate
+
+      - name: Publish to NuGet.org
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          if [[ -z "$NUGET_API_KEY" ]]; then
+            echo "NUGET_API_KEY secret is not configured; skipping NuGet.org publish."
+            exit 0
+          fi
+          dotnet nuget push "./artifacts/packages/*.nupkg" \
+            --source "https://api.nuget.org/v3/index.json" \
+            --api-key "${NUGET_API_KEY}" \
+            --skip-duplicate

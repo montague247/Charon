@@ -4,11 +4,15 @@
 Charon/
 ├── .github/
 │   └── workflows/
-│       └── ci-cd.yml         # GitHub Actions Pipeline
-├── src/                      # .NET Projects
-│   ├── Charon.Api/           # Web API project (.NET 8/9)
-│   └── Charon.*/             # other Projects
+│       ├── ci-cd.yml         # CI build, test & package verification
+│       ├── release.yml       # Tag-triggered SemVer release & package publishing
+│       ├── dotnet.yml        # .NET build & test workflow
+│       └── codeql.yml        # CodeQL security scanning
+├── src/                      # .NET Projects (.NET 10)
+│   ├── Charon.Api/           # Web API project
+│   └── Charon.*/             # Libraries, Generators, and CLIs
 │
+├── tests/                    # .NET Unit Tests
 ├── frontend/                 # Next.js + React
 │   ├── app/                  # Next.js App Router Pages
 │   ├── components/           # React Components
@@ -17,6 +21,8 @@ Charon/
 │   └── styles/               # Tailwind CSS
 │
 ├── docker/                   # Dockerfiles for both parts
+├── Directory.Build.props     # Shared NuGet metadata & Nerdbank.GitVersioning setup
+├── version.json              # Global SemVer major.minor.patch configuration
 ├── docker-compose.yml
 └── README.md
 ```
@@ -63,6 +69,61 @@ Secrets to set in the repo:
 - `AZURE_PUBLISH_PROFILE` (check Azure Portal)
 - or `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` (if AWS ECS is used)
 - optional `DOCKERHUB_USERNAME` + `DOCKERHUB_TOKEN`, if Docker Hub instead of GHCR is used
+
+# Versioning & Automatic Package Publishing
+
+All `.NET` libraries (`Charon.Core`, `Charon.Dojo`, `Charon.Elastic`, `Charon.Hosting`, `Charon.Generator`, `Charon.Console.Generator`) use Semantic Versioning 2.0 via **Nerdbank.GitVersioning** configured in [version.json](version.json) and [Directory.Build.props](Directory.Build.props).
+
+- Non-library applications (`Charon.Api`, `Charon.Cli`, `Charon.Elastic.Cli`) and test projects (`tests/*`) set `<IsPackable>false</IsPackable>` so only libraries are packed into `.nupkg` artifacts.
+- Compiled assemblies include 3-part SemVer with the 10-character Git commit hash build metadata (`MAJOR.MINOR.PATCH+COMMIT_HASH`, e.g. `1.0.0+0f0d84e4dc`) in `AssemblyInformationalVersion`.
+- NuGet packages use clean SemVer on `main` and `v*` tags (e.g. `1.0.0`, or `1.0.0-rc.1`) and `-g<commit>` prerelease suffixes on feature/PR branches.
+
+## One-Time GitHub Setup
+
+1. **Workflow Permissions**:
+   In GitHub under **Settings → Actions → General → Workflow permissions**, ensure GitHub Actions is allowed to run workflows with repository `contents: write` and `packages: write` permissions declared in [release.yml](.github/workflows/release.yml).
+2. **GitHub Packages (automatic)**:
+   [release.yml](.github/workflows/release.yml) publishes all `.nupkg` files to GitHub Packages (`https://nuget.pkg.github.com/<owner>/index.json`) automatically using `${{ github.token }}`. No extra secret is required.
+3. **NuGet.org (optional)**:
+   If you also want releases published to NuGet.org:
+   - Create an API key on [nuget.org](https://www.nuget.org/account/apikeys) with **Push new packages and package versions** permission (e.g., glob pattern `Charon.*`).
+   - Add it under **Settings → Secrets and variables → Actions → New repository secret** as `NUGET_API_KEY`.
+   - When `NUGET_API_KEY` is unset, the NuGet.org step is skipped automatically.
+
+## Creating a Release
+
+1. Update `"version"` in [version.json](version.json) (e.g., `"1.0.0"` → `"1.1.0"`, or `"1.1.0-rc.1"` for a prerelease) and commit/merge to `main`:
+   ```bash
+   git add version.json
+   git commit -m "chore: bump version to 1.1.0"
+   git push origin main
+   ```
+2. Create and push the matching `v*` Git tag:
+   ```bash
+   git tag v1.1.0
+   git push origin v1.1.0
+   ```
+3. Pushing a `v*` tag triggers [release.yml](.github/workflows/release.yml), which automatically:
+   - Validates that the tag is valid SemVer 2.0 and matches `"version"` in `version.json`.
+   - Restores, builds, tests, and packs all `.NET` libraries (`dotnet pack ./src --configuration Release --no-build`), and builds `./frontend`.
+   - Creates a GitHub Release with `SemVer: <version>+<commit>` notes, auto-generated changelog, and attached `.nupkg` files (marked as prerelease if the tag contains `-`).
+   - Publishes all `.nupkg` packages to GitHub Packages (and to NuGet.org if `NUGET_API_KEY` is configured).
+
+## Local Packaging & Consuming Packages
+
+To test package building locally:
+```bash
+dotnet pack ./src --configuration Release --output ./artifacts/packages
+```
+
+To install packages from GitHub Packages locally (using a GitHub Personal Access Token with `read:packages`):
+```bash
+dotnet nuget add source "https://nuget.pkg.github.com/montague247/index.json" \
+  --name github-charon \
+  --username <github-username> \
+  --password <github-pat> \
+  --store-password-in-clear-text
+```
 
 # Ollama
 
