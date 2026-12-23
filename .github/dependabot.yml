@@ -8,6 +8,7 @@ updates:
   # Enable version updates for NuGet
   - package-ecosystem: "nuget"
     directories:
+      - "/"
       - "/src/**/*"
       - "/tests/**/*"
     schedule:

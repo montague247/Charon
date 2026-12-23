@@ -17,9 +17,11 @@ jobs:
   build-test:
     runs-on: ubuntu-latest
     steps:
-      # Checkout
+      # Checkout (full history and tags for MinVer SemVer calculation)
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       # Setup .NET
       - name: Setup .NET
@@ -34,6 +36,8 @@ jobs:
         run: dotnet build ./src --configuration Release --no-restore
       - name: Test Backend
         run: dotnet test ./src --configuration Release --no-build --verbosity normal
+      - name: Pack Backend Libraries
+        run: dotnet pack ./src --configuration Release --no-build --output ./artifacts/packages
 
       # Setup Node.js
       - name: Setup Node
