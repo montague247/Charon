@@ -81,14 +81,21 @@ All `.NET` libraries (`Charon.Core`, `Charon.Dojo`, `Charon.Elastic`, `Charon.Ho
 ## One-Time GitHub Setup
 
 1. **Workflow Permissions**:
-   In GitHub under **Settings → Actions → General → Workflow permissions**, ensure GitHub Actions is allowed to run workflows with repository `contents: write` and `packages: write` permissions declared in [release.yml](.github/workflows/release.yml).
+   In GitHub under **Settings → Actions → General → Workflow permissions**, ensure GitHub Actions is allowed to run workflows with repository `contents: write`, `packages: write`, and `id-token: write` permissions declared in [release.yml](.github/workflows/release.yml).
 2. **GitHub Packages (automatic)**:
    [release.yml](.github/workflows/release.yml) publishes all `.nupkg` files to GitHub Packages (`https://nuget.pkg.github.com/<owner>/index.json`) automatically using `${{ github.token }}`. No extra secret is required.
-3. **NuGet.org (optional)**:
-   If you also want releases published to NuGet.org:
-   - Create an API key on [nuget.org](https://www.nuget.org/account/apikeys) with **Push new packages and package versions** permission (e.g., glob pattern `Charon.*`).
-   - Add it under **Settings → Secrets and variables → Actions → New repository secret** as `NUGET_API_KEY`.
-   - When `NUGET_API_KEY` is unset, the NuGet.org step is skipped automatically.
+3. **NuGet.org via Trusted Publishing (optional, keyless OIDC)**:
+   [release.yml](.github/workflows/release.yml) uses OpenID Connect (`NuGet/login@v1` with `id-token: write`) to mint a short-lived NuGet.org API key without storing any long-lived `NUGET_API_KEY` secret:
+   - Open [nuget.org/account/trustedpublishing](https://www.nuget.org/account/trustedpublishing) and create a new **Trusted Publishing Policy**:
+     - **Policy Name**: e.g., `Charon Release`
+     - **Package Owner**: your NuGet.org username (or organization)
+     - **Repository Owner**: `montague247`
+     - **Repository**: `Charon`
+     - **Workflow File**: `release.yml` (filename only, without `.github/workflows/`)
+     - **Environment**: leave blank (unless you add a matching `environment:` to the `publish-packages` job in [release.yml](.github/workflows/release.yml))
+   - In GitHub under **Settings → Secrets and variables → Actions → Variables** (or **Secrets**), add `NUGET_USER` set to your NuGet.org profile username (not email).
+   - If you previously configured a static `NUGET_API_KEY` secret, remove it from GitHub repository secrets and revoke the old key on nuget.org.
+   - When `NUGET_USER` is unset, the NuGet.org publishing step is skipped automatically.
 
 ## Creating a Release
 
@@ -107,7 +114,7 @@ All `.NET` libraries (`Charon.Core`, `Charon.Dojo`, `Charon.Elastic`, `Charon.Ho
    - Validates that the tag is valid SemVer 2.0 and matches `"version"` in `version.json`.
    - Restores, builds, tests, and packs all `.NET` libraries (`dotnet pack ./src --configuration Release --no-build`), and builds `./frontend`.
    - Creates a GitHub Release with `SemVer: <version>+<commit>` notes, auto-generated changelog, and attached `.nupkg` files (marked as prerelease if the tag contains `-`).
-   - Publishes all `.nupkg` packages to GitHub Packages (and to NuGet.org if `NUGET_API_KEY` is configured).
+   - Publishes all `.nupkg` packages to GitHub Packages (and to NuGet.org via OIDC Trusted Publishing if `NUGET_USER` is configured).
 
 ## Local Packaging & Consuming Packages
 

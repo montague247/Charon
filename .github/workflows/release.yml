@@ -132,6 +132,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       packages: write
+      id-token: write
     steps:
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
@@ -154,15 +155,24 @@ jobs:
             --api-key "${GH_TOKEN}" \
             --skip-duplicate
 
+      - name: NuGet.org Login (Trusted Publishing)
+        if: vars.NUGET_USER != '' || secrets.NUGET_USER != ''
+        id: nuget_login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER || secrets.NUGET_USER }}
+
       - name: Publish to NuGet.org
+        if: vars.NUGET_USER != '' || secrets.NUGET_USER != ''
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget_login.outputs.NUGET_API_KEY }}
         run: |
-          if [[ -z "$NUGET_API_KEY" ]]; then
-            echo "NUGET_API_KEY secret is not configured; skipping NuGet.org publish."
-            exit 0
-          fi
           dotnet nuget push "./artifacts/packages/*.nupkg" \
             --source "https://api.nuget.org/v3/index.json" \
             --api-key "${NUGET_API_KEY}" \
             --skip-duplicate
+
+      - name: Skip NuGet.org Publish Notice
+        if: vars.NUGET_USER == '' && secrets.NUGET_USER == ''
+        run: |
+          echo "NUGET_USER is not configured; skipping NuGet.org Trusted Publishing."
