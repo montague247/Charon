@@ -1,10 +1,5 @@
 <Project>
   <PropertyGroup>
-    <!-- Semantic Versioning 2.0 derived from v* Git tags via MinVer -->
-    <MinVerTagPrefix>v</MinVerTagPrefix>
-    <MinVerAutoIncrement>patch</MinVerAutoIncrement>
-    <MinVerDefaultPreReleaseIdentifiers>alpha.0</MinVerDefaultPreReleaseIdentifiers>
-
     <!-- Deterministic & SourceLink-enabled builds -->
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
@@ -24,9 +19,15 @@
 
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" Visible="false" Condition="'$(IsPackable)' != 'false'" />
-    <PackageReference Include="MinVer" Version="8.0.0">
+    <PackageReference Include="Nerdbank.GitVersioning" Version="3.10.94">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
   </ItemGroup>
+
+  <Target Name="SetSemVerInformationalVersion" AfterTargets="GetBuildVersion" BeforeTargets="GenerateAssemblyNBGVVersionInfo">
+    <PropertyGroup>
+      <AssemblyInformationalVersion Condition="'$(GitCommitIdShort)' != ''">$(BuildVersionSimple)$(PrereleaseVersion)+$(GitCommitIdShort)</AssemblyInformationalVersion>
+    </PropertyGroup>
+  </Target>
 </Project>

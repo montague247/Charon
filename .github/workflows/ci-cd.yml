@@ -17,7 +17,7 @@ jobs:
   build-test:
     runs-on: ubuntu-latest
     steps:
-      # Checkout (full history and tags for MinVer SemVer calculation)
+      # Checkout (full history and tags for Nerdbank.GitVersioning SemVer calculation)
       - name: Checkout
         uses: actions/checkout@v7
         with:

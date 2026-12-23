@@ -15,13 +15,16 @@ concurrency:
 jobs:
   build-test:
     runs-on: ubuntu-latest
+    outputs:
+      semver_full: ${{ steps.validate_version.outputs.semver_full }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Validate SemVer Tag
+      - name: Validate SemVer Tag & version.json
+        id: validate_version
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: |
@@ -30,7 +33,30 @@ jobs:
             echo "::error::Tag '$TAG_NAME' does not match SemVer 2.0 (expected vMAJOR.MINOR.PATCH[-PRERELEASE][+BUILD])."
             exit 1
           fi
-          echo "Validated SemVer tag: $TAG_NAME (version ${TAG_NAME#v})"
+
+          if [[ ! -f version.json ]]; then
+            echo "::error::Missing root version.json file."
+            exit 1
+          fi
+
+          tag_without_v="${TAG_NAME#v}"
+          tag_core="${tag_without_v%%+*}"
+          json_version="$(jq -r '.version // empty' version.json)"
+
+          if [[ -z "$json_version" ]]; then
+            echo "::error::Missing 'version' field in version.json."
+            exit 1
+          fi
+
+          if [[ "$tag_core" != "$json_version" ]]; then
+            echo "::error::Tag version '$tag_core' (from '$TAG_NAME') does not match version.json version '$json_version'."
+            exit 1
+          fi
+
+          short_sha="$(git rev-parse --short=10 HEAD)"
+          semver_full="${tag_core}+${short_sha}"
+          echo "semver_full=$semver_full" >> "$GITHUB_OUTPUT"
+          echo "Validated SemVer tag: $TAG_NAME (SemVer: $semver_full)"
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
@@ -86,11 +112,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           TAG_NAME: ${{ github.ref_name }}
+          SEMVER_FULL: ${{ needs.build-test.outputs.semver_full }}
         run: |
           args=(
             "$TAG_NAME"
             --repo "$REPO"
             --title "$TAG_NAME"
+            --notes "SemVer: \`$SEMVER_FULL\`"
             --generate-notes
             --verify-tag
           )
