@@ -27,11 +27,11 @@ Usage: $(basename "$0") [options] [new-version]
 Prepares and pushes a new SemVer release for Charon (global or per-project):
   1. Verifies a clean Git working tree and syncs tags from origin
   2. Displays the current version (global version.json or project override) and prompts for the new version
-  3. Updates version.json (or <Project>.csproj <ProjectVersion> if already used) and commits it
+  3. Updates version.json (or <Project>.csproj <ProjectVersion> / frontend package manifests) and commits it
   4. Creates an annotated Git tag (v<version> or <Project>/v<version>) and pushes branch + tag to origin
 
 Options:
-  -p, --project <name>  Release a specific project under src/<name> (e.g. Charon.Core)
+  -p, --project <name>  Release a specific project (e.g. Charon.Core or frontend)
   -y, --yes             Skip confirmation prompt
   -h, --help            Show this help message
 EOF
@@ -93,9 +93,16 @@ if [[ ! -f version.json ]]; then
     exit 1
 fi
 
-if [[ -n "$project_name" && ! -f "src/${project_name}/${project_name}.csproj" ]]; then
-    echo "Error: Project 'src/${project_name}/${project_name}.csproj' not found." >&2
-    exit 1
+if [[ -n "$project_name" ]]; then
+    if [[ "$project_name" == "frontend" ]]; then
+        if [[ ! -f frontend/package.json ]]; then
+            echo "Error: 'frontend/package.json' not found." >&2
+            exit 1
+        fi
+    elif [[ ! -f "src/${project_name}/${project_name}.csproj" ]]; then
+        echo "Error: Project 'src/${project_name}/${project_name}.csproj' not found." >&2
+        exit 1
+    fi
 fi
 
 if [[ -n "$(git status --porcelain)" ]]; then
@@ -127,7 +134,18 @@ git fetch origin --tags
 global_version="$(python3 -c "import json; print(json.load(open('version.json'))['version'])")"
 short_sha="$(git rev-parse --short=10 HEAD)"
 
-if [[ -n "$project_name" ]]; then
+if [[ "$project_name" == "frontend" ]]; then
+    proj_version_json="frontend/version.json"
+    if [[ -f "$proj_version_json" ]]; then
+        version_source="project_json"
+        current_version="$(python3 -c "import json; print(json.load(open('$proj_version_json'))['version'])")"
+    else
+        version_source="global"
+        current_version="$global_version"
+    fi
+    tag_prefix="frontend/v"
+    latest_tag="$(git tag -l "frontend/v*" --sort=-v:refname | head -n 1 || true)"
+elif [[ -n "$project_name" ]]; then
     csproj_path="src/${project_name}/${project_name}.csproj"
     proj_version_json="src/${project_name}/version.json"
     read -r version_source current_version < <(python3 - "$csproj_path" "$proj_version_json" "$global_version" <<'PY'
@@ -229,9 +247,13 @@ fi
 needs_version_update=false
 if [[ "$new_version" != "$current_version" ]]; then
     needs_version_update=true
-elif [[ -n "$project_name" && "$version_source" == "global" ]]; then
-    # Explicitly materialize per-project version.json when creating a project-scoped tag if it differs later
-    needs_version_update=false
+fi
+
+sync_frontend_manifests=false
+if [[ "$project_name" == "frontend" && "$needs_version_update" == true ]]; then
+    sync_frontend_manifests=true
+elif [[ -z "$project_name" && ! -f frontend/version.json && "$needs_version_update" == true ]]; then
+    sync_frontend_manifests=true
 fi
 
 echo ""
@@ -245,6 +267,9 @@ elif [[ -n "$project_name" ]]; then
 else
     echo "  - version.json: $current_version -> $new_version (commit to '$current_branch')"
 fi
+if [[ "$sync_frontend_manifests" == true ]]; then
+    echo "  - frontend:     sync frontend/package.json and package-lock.json -> $new_version"
+fi
 echo "  - Git tag:      $tag_name"
 echo "  - Push:         origin '$current_branch' and tag '$tag_name'"
 echo ""
@@ -256,6 +281,36 @@ if [[ "$auto_confirm" != true ]]; then
         exit 1
     fi
 fi
+
+update_frontend_manifests() {
+    python3 - "$1" <<'PY'
+import json
+import os
+import sys
+
+new_version = sys.argv[1]
+
+pkg_path = "frontend/package.json"
+if os.path.isfile(pkg_path):
+    with open(pkg_path, "r", encoding="utf-8") as f:
+        pkg = json.load(f)
+    pkg["version"] = new_version
+    with open(pkg_path, "w", encoding="utf-8") as f:
+        json.dump(pkg, f, indent=2)
+        f.write("\n")
+
+lock_path = "frontend/package-lock.json"
+if os.path.isfile(lock_path):
+    with open(lock_path, "r", encoding="utf-8") as f:
+        lock = json.load(f)
+    lock["version"] = new_version
+    if isinstance(lock.get("packages"), dict) and "" in lock["packages"]:
+        lock["packages"][""]["version"] = new_version
+    with open(lock_path, "w", encoding="utf-8") as f:
+        json.dump(lock, f, indent=2)
+        f.write("\n")
+PY
+}
 
 if [[ "$needs_version_update" == true ]]; then
     if [[ -n "$project_name" && "$version_source" == "csproj" ]]; then
@@ -301,6 +356,10 @@ with open(path, "w", encoding="utf-8") as f:
     f.write("\n")
 PY
         git add "$proj_version_json"
+        if [[ "$sync_frontend_manifests" == true ]]; then
+            update_frontend_manifests "$new_version"
+            git add frontend/package.json frontend/package-lock.json
+        fi
         git commit -m "chore(release): bump ${project_name} version to ${new_version}"
     else
         python3 - "$new_version" <<'PY'
@@ -318,6 +377,10 @@ with open("version.json", "w", encoding="utf-8") as f:
     f.write("\n")
 PY
         git add version.json
+        if [[ "$sync_frontend_manifests" == true ]]; then
+            update_frontend_manifests "$new_version"
+            git add frontend/package.json frontend/package-lock.json
+        fi
         git commit -m "chore(release): bump version to ${new_version}"
     fi
 fi

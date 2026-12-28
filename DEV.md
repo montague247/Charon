@@ -76,9 +76,10 @@ All `.NET` libraries (`Charon.Core`, `Charon.Dojo`, `Charon.Elastic`, `Charon.Ho
 
 - Non-library applications (`Charon.Api`, `Charon.Cli`, `Charon.Elastic.Cli`) and test projects (`tests/*`) set `<IsPackable>false</IsPackable>` so only libraries are packed into `.nupkg` artifacts.
 - **Per-project versions (with global fallback)**: Any project can override the global [version.json](version.json) by either:
-  1. Adding a project-local `src/<Project>/version.json` with `{ "inherit": true, "version": "1.2.0" }` (recommended; inherits shared NBGV settings from root `version.json`), or
+  1. Adding a project-local `src/<Project>/version.json` with `{ "inherit": true, "version": "1.2.0" }` (recommended; inherits shared NBGV settings from root `version.json`), or `frontend/version.json` for the Next.js frontend, or
   2. Setting `<ProjectVersion>1.2.0</ProjectVersion>` inside `src/<Project>/<Project>.csproj`.
-  If neither is defined, the project automatically uses the global repo [version.json](version.json).
+  If neither is defined, the project automatically uses the global repo [version.json](version.json) (with `frontend/package.json` used only as an offline fallback when building `./frontend` outside the full repository context, e.g. Docker).
+- **Frontend runtime/build version**: [next.config.ts](frontend/next.config.ts) injects `NEXT_PUBLIC_APP_VERSION`, `NEXT_PUBLIC_APP_BUILD_NUMBER`, `NEXT_PUBLIC_APP_COMMIT_SHA`, and `NEXT_PUBLIC_APP_INFORMATIONAL_VERSION` (exported via [version.ts](frontend/lib/version.ts)) using the same `<version>+build.<buildNumber>.<commit>` SemVer format.
 - **Build number & commit metadata**:
   - Uses `GITHUB_RUN_NUMBER` in GitHub Actions (and `GitVersionHeight` for local builds).
   - `FileVersion` / `AssemblyFileVersion` includes the build number (`MAJOR.MINOR.PATCH.BUILD_NUMBER`, e.g. `1.0.0.42`).
@@ -109,8 +110,9 @@ All `.NET` libraries (`Charon.Core`, `Charon.Dojo`, `Charon.Elastic`, `Charon.Ho
 Run the interactive release helper script from the repository root:
 ```bash
 ./release.sh
-# or for a single project (e.g. Charon.Core):
+# or for a single project (e.g. Charon.Core or frontend):
 ./release.sh --project Charon.Core
+./release.sh --project frontend
 ```
 It displays the current version (global [version.json](version.json) or the project override), prompts for the new SemVer version, updates and commits the version file (if changed), pushes the branch, and creates and pushes the matching `v*` (or `<Project>/v*`) Git tag.
 

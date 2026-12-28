@@ -1,0 +1,6 @@
+export const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "0.0.0";
+export const APP_BUILD_NUMBER = process.env.NEXT_PUBLIC_APP_BUILD_NUMBER ?? "0";
+export const APP_COMMIT_SHA = process.env.NEXT_PUBLIC_APP_COMMIT_SHA ?? "";
+export const APP_INFORMATIONAL_VERSION =
+  process.env.NEXT_PUBLIC_APP_INFORMATIONAL_VERSION ??
+  `${APP_VERSION}+build.${APP_BUILD_NUMBER}${APP_COMMIT_SHA ? `.${APP_COMMIT_SHA}` : ""}`;

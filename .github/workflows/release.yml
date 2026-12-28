@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       semver_full: ${{ steps.validate_version.outputs.semver_full }}
+      has_packages: ${{ steps.validate_version.outputs.is_backend }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -40,19 +41,36 @@ jobs:
           if [[ "$TAG_NAME" == */* ]]; then
             project_name="${TAG_NAME%%/*}"
             tag_ver_part="${TAG_NAME#*/}"
-            csproj_path="src/${project_name}/${project_name}.csproj"
-
-            if [[ ! -f "$csproj_path" ]]; then
-              echo "::error::Project file '$csproj_path' not found for tag '$TAG_NAME'."
-              exit 1
-            fi
 
             if [[ ! "$tag_ver_part" =~ $semver_regex ]]; then
               echo "::error::Tag version '$tag_ver_part' in '$TAG_NAME' does not match SemVer 2.0 (expected <Project>/vMAJOR.MINOR.PATCH[-PRERELEASE][+BUILD])."
               exit 1
             fi
 
-            expected_version="$(python3 - "$csproj_path" "src/${project_name}/version.json" <<'PY'
+            if [[ "$project_name" == "frontend" ]]; then
+              if [[ ! -f frontend/package.json ]]; then
+                echo "::error::frontend/package.json not found for tag '$TAG_NAME'."
+                exit 1
+              fi
+
+              if [[ -f frontend/version.json ]]; then
+                expected_version="$(jq -r '.version // empty' frontend/version.json)"
+              else
+                expected_version="$(jq -r '.version // empty' version.json)"
+              fi
+
+              target_project="frontend"
+              is_backend="false"
+              is_frontend="true"
+            else
+              csproj_path="src/${project_name}/${project_name}.csproj"
+
+              if [[ ! -f "$csproj_path" ]]; then
+                echo "::error::Project file '$csproj_path' not found for tag '$TAG_NAME'."
+                exit 1
+              fi
+
+              expected_version="$(python3 - "$csproj_path" "src/${project_name}/version.json" <<'PY'
           import json
           import os
           import sys
@@ -79,9 +97,12 @@ jobs:
           PY
           )"
 
+              target_project="$csproj_path"
+              is_backend="true"
+              is_frontend="false"
+            fi
+
             tag_without_v="${tag_ver_part#v}"
-            target_project="$csproj_path"
-            is_global="false"
           else
             if [[ ! "$TAG_NAME" =~ $semver_regex ]]; then
               echo "::error::Tag '$TAG_NAME' does not match SemVer 2.0 (expected vMAJOR.MINOR.PATCH[-PRERELEASE][+BUILD])."
@@ -91,7 +112,8 @@ jobs:
             expected_version="$(jq -r '.version // empty' version.json)"
             tag_without_v="${TAG_NAME#v}"
             target_project="./src"
-            is_global="true"
+            is_backend="true"
+            is_frontend="true"
           fi
 
           tag_core="${tag_without_v%%+*}"
@@ -111,30 +133,37 @@ jobs:
           {
             echo "semver_full=$semver_full"
             echo "target_project=$target_project"
-            echo "is_global=$is_global"
+            echo "is_backend=$is_backend"
+            echo "is_frontend=$is_frontend"
           } >> "$GITHUB_OUTPUT"
           echo "Validated SemVer tag: $TAG_NAME (SemVer: $semver_full, target: $target_project)"
 
       - name: Setup .NET
+        if: steps.validate_version.outputs.is_backend == 'true'
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
       - name: Restore Backend
+        if: steps.validate_version.outputs.is_backend == 'true'
         run: dotnet restore ./src
 
       - name: Build Backend
+        if: steps.validate_version.outputs.is_backend == 'true'
         run: dotnet build ./src --configuration Release --no-restore
 
       - name: Test Backend
+        if: steps.validate_version.outputs.is_backend == 'true'
         run: dotnet test ./src --configuration Release --no-build --verbosity normal
 
       - name: Pack Backend Libraries
+        if: steps.validate_version.outputs.is_backend == 'true'
         env:
           TARGET_PROJECT: ${{ steps.validate_version.outputs.target_project }}
         run: dotnet pack "$TARGET_PROJECT" --configuration Release --no-build --output ./artifacts/packages
 
       - name: Upload NuGet Packages
+        if: steps.validate_version.outputs.is_backend == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: nuget-packages
@@ -142,7 +171,7 @@ jobs:
           if-no-files-found: error
 
       - name: Setup Node
-        if: steps.validate_version.outputs.is_global == 'true'
+        if: steps.validate_version.outputs.is_frontend == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: '24'
@@ -150,11 +179,11 @@ jobs:
           cache-dependency-path: './frontend/package-lock.json'
 
       - name: Install Frontend
-        if: steps.validate_version.outputs.is_global == 'true'
+        if: steps.validate_version.outputs.is_frontend == 'true'
         run: npm ci --ignore-scripts --prefix ./frontend
 
       - name: Build Frontend
-        if: steps.validate_version.outputs.is_global == 'true'
+        if: steps.validate_version.outputs.is_frontend == 'true'
         run: npm run build --prefix ./frontend
 
   release:
@@ -164,6 +193,7 @@ jobs:
       contents: write
     steps:
       - name: Download NuGet Packages
+        if: needs.build-test.outputs.has_packages == 'true'
         uses: actions/download-artifact@v8
         with:
           name: nuget-packages
@@ -175,6 +205,7 @@ jobs:
           REPO: ${{ github.repository }}
           TAG_NAME: ${{ github.ref_name }}
           SEMVER_FULL: ${{ needs.build-test.outputs.semver_full }}
+          HAS_PACKAGES: ${{ needs.build-test.outputs.has_packages }}
         run: |
           args=(
             "$TAG_NAME"
@@ -187,9 +218,14 @@ jobs:
           if [[ "${TAG_NAME##*/}" == *-* ]]; then
             args+=(--prerelease)
           fi
-          gh release create "${args[@]}" ./artifacts/packages/*.nupkg
+          if [[ "$HAS_PACKAGES" == "true" ]]; then
+            gh release create "${args[@]}" ./artifacts/packages/*.nupkg
+          else
+            gh release create "${args[@]}"
+          fi
 
   publish-packages:
+    if: needs.build-test.outputs.has_packages == 'true'
     needs: [build-test, release]
     runs-on: ubuntu-latest
     permissions:
