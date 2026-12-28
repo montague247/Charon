@@ -24,23 +24,33 @@ usage() {
     cat <<EOF
 Usage: $(basename "$0") [options] [new-version]
 
-Prepares and pushes a new SemVer release for Charon:
+Prepares and pushes a new SemVer release for Charon (global or per-project):
   1. Verifies a clean Git working tree and syncs tags from origin
-  2. Displays the current version from version.json and prompts for the new version
-  3. Updates version.json (if changed) and commits it to the current branch
-  4. Creates an annotated Git tag (v<version>) and pushes branch + tag to origin
+  2. Displays the current version (global version.json or project override) and prompts for the new version
+  3. Updates version.json (or <Project>.csproj <ProjectVersion> if already used) and commits it
+  4. Creates an annotated Git tag (v<version> or <Project>/v<version>) and pushes branch + tag to origin
 
 Options:
-  -y, --yes     Skip confirmation prompt
-  -h, --help    Show this help message
+  -p, --project <name>  Release a specific project under src/<name> (e.g. Charon.Core)
+  -y, --yes             Skip confirmation prompt
+  -h, --help            Show this help message
 EOF
 }
 
 auto_confirm=false
+project_name=""
 input_version=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        -p|--project)
+            if [[ $# -lt 2 ]]; then
+                echo "Error: Option '$1' requires a project name." >&2
+                exit 1
+            fi
+            project_name="$2"
+            shift 2
+            ;;
         -y|--yes)
             auto_confirm=true
             shift
@@ -83,6 +93,11 @@ if [[ ! -f version.json ]]; then
     exit 1
 fi
 
+if [[ -n "$project_name" && ! -f "src/${project_name}/${project_name}.csproj" ]]; then
+    echo "Error: Project 'src/${project_name}/${project_name}.csproj' not found." >&2
+    exit 1
+fi
+
 if [[ -n "$(git status --porcelain)" ]]; then
     echo "Error: Git working tree is not clean. Please commit or stash your changes first." >&2
     git status --short >&2
@@ -109,13 +124,58 @@ fi
 echo "Fetching latest tags from origin..."
 git fetch origin --tags
 
-current_version="$(python3 -c "import json; print(json.load(open('version.json'))['version'])")"
-latest_tag="$(git tag -l 'v*' --sort=-v:refname | head -n 1 || true)"
+global_version="$(python3 -c "import json; print(json.load(open('version.json'))['version'])")"
 short_sha="$(git rev-parse --short=10 HEAD)"
+
+if [[ -n "$project_name" ]]; then
+    csproj_path="src/${project_name}/${project_name}.csproj"
+    proj_version_json="src/${project_name}/version.json"
+    read -r version_source current_version < <(python3 - "$csproj_path" "$proj_version_json" "$global_version" <<'PY'
+import json
+import os
+import sys
+import xml.etree.ElementTree as ET
+
+csproj_path, proj_version_json, global_version = sys.argv[1], sys.argv[2], sys.argv[3]
+
+tree = ET.parse(csproj_path)
+pv = tree.findtext(".//ProjectVersion")
+if pv and pv.strip():
+    print(f"csproj {pv.strip()}")
+    sys.exit(0)
+
+if os.path.isfile(proj_version_json):
+    with open(proj_version_json, "r", encoding="utf-8") as f:
+        ver = json.load(f).get("version", "").strip()
+    if ver:
+        print(f"project_json {ver}")
+        sys.exit(0)
+
+print(f"global {global_version}")
+PY
+)
+    tag_prefix="${project_name}/v"
+    latest_tag="$(git tag -l "${project_name}/v*" --sort=-v:refname | head -n 1 || true)"
+else
+    version_source="global"
+    current_version="$global_version"
+    tag_prefix="v"
+    latest_tag="$(git tag -l 'v*' --sort=-v:refname | head -n 1 || true)"
+fi
 
 echo ""
 echo "Current branch:  $current_branch ($short_sha)"
-echo "Current version: $current_version (from version.json)"
+if [[ -n "$project_name" ]]; then
+    echo "Target project:  $project_name"
+    case "$version_source" in
+        csproj)       echo "Current version: $current_version (from $csproj_path <ProjectVersion>)" ;;
+        project_json) echo "Current version: $current_version (from $proj_version_json)" ;;
+        global)       echo "Current version: $current_version (inherited from global version.json)" ;;
+    esac
+else
+    echo "Target scope:    global repository"
+    echo "Current version: $current_version (from version.json)"
+fi
 if [[ -n "$latest_tag" ]]; then
     echo "Latest Git tag:  $latest_tag"
 else
@@ -124,7 +184,7 @@ fi
 echo ""
 
 suggested_version="$current_version"
-if git rev-parse -q --verify "refs/tags/v${current_version}" >/dev/null 2>&1 && [[ "$current_version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+if git rev-parse -q --verify "refs/tags/${tag_prefix}${current_version}" >/dev/null 2>&1 && [[ "$current_version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
     major="${BASH_REMATCH[1]}"
     minor="${BASH_REMATCH[2]}"
     patch="${BASH_REMATCH[3]}"
@@ -154,7 +214,7 @@ if [[ ! "$new_version" =~ $semver_regex ]]; then
     exit 1
 fi
 
-tag_name="v${new_version}"
+tag_name="${tag_prefix}${new_version}"
 
 if git rev-parse -q --verify "refs/tags/${tag_name}" >/dev/null 2>&1; then
     echo "Error: Git tag '${tag_name}' already exists locally." >&2
@@ -166,10 +226,22 @@ if [[ -n "$(git ls-remote --tags origin "refs/tags/${tag_name}")" ]]; then
     exit 1
 fi
 
+needs_version_update=false
+if [[ "$new_version" != "$current_version" ]]; then
+    needs_version_update=true
+elif [[ -n "$project_name" && "$version_source" == "global" ]]; then
+    # Explicitly materialize per-project version.json when creating a project-scoped tag if it differs later
+    needs_version_update=false
+fi
+
 echo ""
 echo "Release plan:"
-if [[ "$new_version" == "$current_version" ]]; then
-    echo "  - version.json: keep $current_version"
+if [[ "$needs_version_update" == false ]]; then
+    echo "  - version file: keep $current_version"
+elif [[ -n "$project_name" && "$version_source" == "csproj" ]]; then
+    echo "  - $csproj_path: <ProjectVersion>$current_version</ProjectVersion> -> <ProjectVersion>$new_version</ProjectVersion> (commit to '$current_branch')"
+elif [[ -n "$project_name" ]]; then
+    echo "  - $proj_version_json: $current_version -> $new_version (commit to '$current_branch')"
 else
     echo "  - version.json: $current_version -> $new_version (commit to '$current_branch')"
 fi
@@ -185,8 +257,53 @@ if [[ "$auto_confirm" != true ]]; then
     fi
 fi
 
-if [[ "$new_version" != "$current_version" ]]; then
-    python3 - "$new_version" <<'PY'
+if [[ "$needs_version_update" == true ]]; then
+    if [[ -n "$project_name" && "$version_source" == "csproj" ]]; then
+        python3 - "$csproj_path" "$new_version" <<'PY'
+import re
+import sys
+
+csproj_path, new_version = sys.argv[1], sys.argv[2]
+with open(csproj_path, "r", encoding="utf-8") as f:
+    content = f.read()
+
+updated, count = re.subn(
+    r"(<ProjectVersion>)(.*?)(</ProjectVersion>)",
+    rf"\g<1>{new_version}\g<3>",
+    content,
+    count=1,
+)
+if count != 1:
+    raise SystemExit(f"Could not update <ProjectVersion> in {csproj_path}")
+
+with open(csproj_path, "w", encoding="utf-8") as f:
+    f.write(updated)
+PY
+        git add "$csproj_path"
+        git commit -m "chore(release): bump ${project_name} version to ${new_version}"
+    elif [[ -n "$project_name" ]]; then
+        python3 - "$proj_version_json" "$new_version" <<'PY'
+import json
+import os
+import sys
+
+path, new_version = sys.argv[1], sys.argv[2]
+if os.path.isfile(path):
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+else:
+    data = {"inherit": True}
+
+data["version"] = new_version
+
+with open(path, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=2)
+    f.write("\n")
+PY
+        git add "$proj_version_json"
+        git commit -m "chore(release): bump ${project_name} version to ${new_version}"
+    else
+        python3 - "$new_version" <<'PY'
 import json
 import sys
 
@@ -200,9 +317,9 @@ with open("version.json", "w", encoding="utf-8") as f:
     json.dump(data, f, indent=2)
     f.write("\n")
 PY
-
-    git add version.json
-    git commit -m "chore(release): bump version to ${new_version}"
+        git add version.json
+        git commit -m "chore(release): bump version to ${new_version}"
+    fi
 fi
 
 git push origin "$current_branch"
@@ -211,5 +328,5 @@ git push origin "$tag_name"
 
 final_sha="$(git rev-parse --short=10 HEAD)"
 echo ""
-echo "Release ${tag_name} (${new_version}+${final_sha}) pushed successfully!"
+echo "Release ${tag_name} (${new_version}+build.0.${final_sha}) pushed successfully!"
 echo "GitHub Actions release workflow: https://github.com/montague247/Charon/actions/workflows/release.yml"

@@ -75,8 +75,15 @@ Secrets to set in the repo:
 All `.NET` libraries (`Charon.Core`, `Charon.Dojo`, `Charon.Elastic`, `Charon.Hosting`, `Charon.Generator`, `Charon.Console.Generator`) use Semantic Versioning 2.0 via **Nerdbank.GitVersioning** configured in [version.json](version.json) and [Directory.Build.props](Directory.Build.props).
 
 - Non-library applications (`Charon.Api`, `Charon.Cli`, `Charon.Elastic.Cli`) and test projects (`tests/*`) set `<IsPackable>false</IsPackable>` so only libraries are packed into `.nupkg` artifacts.
-- Compiled assemblies include 3-part SemVer with the 10-character Git commit hash build metadata (`MAJOR.MINOR.PATCH+COMMIT_HASH`, e.g. `1.0.0+0f0d84e4dc`) in `AssemblyInformationalVersion`.
-- NuGet packages use clean SemVer on `main` and `v*` tags (e.g. `1.0.0`, or `1.0.0-rc.1`) and `-g<commit>` prerelease suffixes on feature/PR branches.
+- **Per-project versions (with global fallback)**: Any project can override the global [version.json](version.json) by either:
+  1. Adding a project-local `src/<Project>/version.json` with `{ "inherit": true, "version": "1.2.0" }` (recommended; inherits shared NBGV settings from root `version.json`), or
+  2. Setting `<ProjectVersion>1.2.0</ProjectVersion>` inside `src/<Project>/<Project>.csproj`.
+  If neither is defined, the project automatically uses the global repo [version.json](version.json).
+- **Build number & commit metadata**:
+  - Uses `GITHUB_RUN_NUMBER` in GitHub Actions (and `GitVersionHeight` for local builds).
+  - `FileVersion` / `AssemblyFileVersion` includes the build number (`MAJOR.MINOR.PATCH.BUILD_NUMBER`, e.g. `1.0.0.42`).
+  - `AssemblyInformationalVersion` / `InformationalVersion` uses 3-part SemVer 2.0 with build number and 10-character Git commit hash build metadata (`MAJOR.MINOR.PATCH+build.BUILD_NUMBER.COMMIT_HASH`, e.g. `1.0.0+build.42.0f0d84e4dc`).
+- NuGet packages use clean SemVer on `main`, `v*`, and `<Project>/v*` tags (e.g. `1.0.0`, or `1.0.0-rc.1`) and `-g<commit>` prerelease suffixes on feature/PR branches.
 
 ## One-Time GitHub Setup
 
@@ -102,25 +109,27 @@ All `.NET` libraries (`Charon.Core`, `Charon.Dojo`, `Charon.Elastic`, `Charon.Ho
 Run the interactive release helper script from the repository root:
 ```bash
 ./release.sh
+# or for a single project (e.g. Charon.Core):
+./release.sh --project Charon.Core
 ```
-It displays the current version from [version.json](version.json), prompts for the new SemVer version, updates and commits `version.json` (if changed), pushes the branch, and creates and pushes the matching `v*` Git tag.
+It displays the current version (global [version.json](version.json) or the project override), prompts for the new SemVer version, updates and commits the version file (if changed), pushes the branch, and creates and pushes the matching `v*` (or `<Project>/v*`) Git tag.
 
 Or manually:
-1. Update `"version"` in [version.json](version.json) (e.g., `"1.0.0"` → `"1.1.0"`, or `"1.1.0-rc.1"` for a prerelease) and commit/merge to `main`:
+1. Update `"version"` in [version.json](version.json) (for a global release) or `src/<Project>/version.json` / `<ProjectVersion>` (for a single project, e.g., `"1.0.0"` → `"1.1.0"` or `"1.1.0-rc.1"`) and commit/merge to `main`:
    ```bash
    git add version.json
-   git commit -m "chore: bump version to 1.1.0"
+   git commit -m "chore(release): bump version to 1.1.0"
    git push origin main
    ```
-2. Create and push the matching `v*` Git tag:
+2. Create and push the matching `v*` (or `<Project>/v*`) Git tag:
    ```bash
    git tag v1.1.0
    git push origin v1.1.0
    ```
-3. Pushing a `v*` tag triggers [release.yml](.github/workflows/release.yml), which automatically:
-   - Validates that the tag is valid SemVer 2.0 and matches `"version"` in `version.json`.
-   - Restores, builds, tests, and packs all `.NET` libraries (`dotnet pack ./src --configuration Release --no-build`), and builds `./frontend`.
-   - Creates a GitHub Release with `SemVer: <version>+<commit>` notes, auto-generated changelog, and attached `.nupkg` files (marked as prerelease if the tag contains `-`).
+3. Pushing a `v*` or `<Project>/v*` tag triggers [release.yml](.github/workflows/release.yml), which automatically:
+   - Validates that the tag is valid SemVer 2.0 and matches the project's version (falling back to global [version.json](version.json)).
+   - Restores, builds, tests, and packs the target `.NET` library or all libraries (`dotnet pack --configuration Release --no-build`), and builds `./frontend` on global `v*` releases.
+   - Creates a GitHub Release with `SemVer: <version>+build.<run_number>.<commit>` notes, auto-generated changelog, and attached `.nupkg` files (marked as prerelease if the tag contains `-`).
    - Publishes all `.nupkg` packages to GitHub Packages (and to NuGet.org via OIDC Trusted Publishing if `NUGET_USER` is configured).
 
 ## Local Packaging & Consuming Packages

@@ -25,9 +25,50 @@
     </PackageReference>
   </ItemGroup>
 
-  <Target Name="SetSemVerInformationalVersion" AfterTargets="GetBuildVersion" BeforeTargets="GenerateAssemblyNBGVVersionInfo">
+  <!--
+    Supports per-project versions via either:
+      1. A project-local version.json (e.g. src/Charon.Core/version.json with {"inherit": true, "version": "1.2.0"}), or
+      2. <ProjectVersion>1.2.0</ProjectVersion> in the .csproj file.
+    Falls back to the global repo version.json when no per-project version exists.
+    Appends a build number (GITHUB_RUN_NUMBER in CI, GitVersionHeight locally) to FileVersion and SemVer InformationalVersion.
+  -->
+  <Target Name="SetSemVerVersions"
+          AfterTargets="GetBuildVersion"
+          BeforeTargets="GenerateAssemblyNBGVVersionInfo;GenerateNuspec;GetPackageVersion;GetNuGetPackageVersion">
     <PropertyGroup>
-      <AssemblyInformationalVersion Condition="'$(GitCommitIdShort)' != ''">$(BuildVersionSimple)$(PrereleaseVersion)+$(GitCommitIdShort)</AssemblyInformationalVersion>
+      <_EffectiveBuildNumber Condition="'$(GITHUB_RUN_NUMBER)' != ''">$(GITHUB_RUN_NUMBER)</_EffectiveBuildNumber>
+      <_EffectiveBuildNumber Condition="'$(_EffectiveBuildNumber)' == '' and '$(GitVersionHeight)' != ''">$(GitVersionHeight)</_EffectiveBuildNumber>
+      <_EffectiveBuildNumber Condition="'$(_EffectiveBuildNumber)' == ''">0</_EffectiveBuildNumber>
+
+      <_EffectiveFileBuildNumber Condition="$([System.Convert]::ToInt64('$(_EffectiveBuildNumber)')) &lt;= 65535">$(_EffectiveBuildNumber)</_EffectiveFileBuildNumber>
+      <_EffectiveFileBuildNumber Condition="'$(_EffectiveFileBuildNumber)' == '' and '$(GitVersionHeight)' != ''">$(GitVersionHeight)</_EffectiveFileBuildNumber>
+      <_EffectiveFileBuildNumber Condition="'$(_EffectiveFileBuildNumber)' == ''">0</_EffectiveFileBuildNumber>
+
+      <_HasProjectVersionOverride Condition="'$(ProjectVersion)' != ''">true</_HasProjectVersionOverride>
+      <_EffectiveCoreVersion Condition="'$(_HasProjectVersionOverride)' == 'true'">$([System.String]::Copy('$(ProjectVersion)').Split('+')[0])</_EffectiveCoreVersion>
+      <_EffectiveCoreVersion Condition="'$(_HasProjectVersionOverride)' != 'true'">$(BuildVersionSimple)$(PrereleaseVersion)</_EffectiveCoreVersion>
+
+      <_EffectiveNumericVersion Condition="'$(_HasProjectVersionOverride)' == 'true'">$([System.String]::Copy('$(_EffectiveCoreVersion)').Split('-')[0])</_EffectiveNumericVersion>
+      <_EffectiveNumericVersion Condition="'$(_HasProjectVersionOverride)' != 'true'">$(BuildVersionSimple)</_EffectiveNumericVersion>
+
+      <_SemVerBuildMetadata Condition="'$(GitCommitIdShort)' != ''">build.$(_EffectiveBuildNumber).$(GitCommitIdShort)</_SemVerBuildMetadata>
+      <_SemVerBuildMetadata Condition="'$(_SemVerBuildMetadata)' == ''">build.$(_EffectiveBuildNumber)</_SemVerBuildMetadata>
+
+      <AssemblyVersion Condition="'$(_HasProjectVersionOverride)' == 'true'">$(_EffectiveNumericVersion).0</AssemblyVersion>
+      <FileVersion>$(_EffectiveNumericVersion).$(_EffectiveFileBuildNumber)</FileVersion>
+      <AssemblyFileVersion>$(FileVersion)</AssemblyFileVersion>
+      <AssemblyInformationalVersion>$(_EffectiveCoreVersion)+$(_SemVerBuildMetadata)</AssemblyInformationalVersion>
+      <InformationalVersion>$(AssemblyInformationalVersion)</InformationalVersion>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(_HasProjectVersionOverride)' == 'true'">
+      <_OverrideIsPrerelease>$([System.String]::Copy('$(_EffectiveCoreVersion)').Contains('-'))</_OverrideIsPrerelease>
+      <_EffectivePackageVersion Condition="'$(PublicRelease)' == 'true' or '$(_OverrideIsPrerelease)' == 'True'">$(_EffectiveCoreVersion)</_EffectivePackageVersion>
+      <_EffectivePackageVersion Condition="'$(_EffectivePackageVersion)' == '' and '$(GitCommitIdShort)' != ''">$(_EffectiveCoreVersion)-g$(GitCommitIdShort)</_EffectivePackageVersion>
+      <_EffectivePackageVersion Condition="'$(_EffectivePackageVersion)' == ''">$(_EffectiveCoreVersion)</_EffectivePackageVersion>
+      <Version>$(_EffectivePackageVersion)</Version>
+      <PackageVersion>$(_EffectivePackageVersion)</PackageVersion>
+      <NuGetPackageVersion>$(_EffectivePackageVersion)</NuGetPackageVersion>
     </PropertyGroup>
   </Target>
 </Project>
