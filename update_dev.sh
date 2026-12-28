@@ -17,13 +17,27 @@ set -u
 # This is causing it to fail
 set -o pipefail
 
-echo "Updating Charon and dependencies..."
+app_name="${1:-Charon}"
+
+echo "Updating ${app_name} and dependencies..."
 
 PIP=pip3
 
-scriptdir=$(dirname "$0")
-listsdir="$scriptdir/lists"
-mkdir -p "$listsdir"
+if [ -n "${BASH_VERSION:-}" ]; then
+    script_path="${BASH_SOURCE[0]}"
+elif [ -n "${ZSH_VERSION:-}" ]; then
+    # Evaluated so bash does not parse zsh-specific parameter flags
+    eval 'script_path="${(%):-%x}"'
+else
+    script_path="$0"
+fi
+
+source_dir="$(pwd -P)"
+script_dir="$(cd -- "$(dirname -- "$script_path")" >/dev/null 2>&1 && pwd -P)"
+
+lists_dir="$source_dir/lists"
+
+mkdir -p "$lists_dir"
 
 #echo "Update all python packages..."
 
@@ -35,7 +49,7 @@ mkdir -p "$listsdir"
 #echo "Update pipx apps..."
 
 #pipx upgrade-all
-#pipx list > "$listsdir/pipx_list.txt"
+#pipx list > "$lists_dir/pipx_list.txt"
 
 if ! command -v brew &> /dev/null; then
     echo 'Installing Homebrew...'
@@ -47,12 +61,12 @@ echo "Update Homebrew..."
 brew update
 brew upgrade -y --greedy
 brew cleanup
-brew list > "$listsdir/brew_list.txt"
+brew list > "$lists_dir/brew_list.txt"
 
 echo "Update all brew casks..."
 
 brew list --cask | xargs brew upgrade --cask --greedy
-brew list --cask > "$listsdir/brew_cask_list.txt"
+brew list --cask > "$lists_dir/brew_cask_list.txt"
 
 if command -v ollama >/dev/null 2>&1; then
     echo "Ollama is available"
@@ -61,19 +75,31 @@ else
 fi
 
 if [ -d frontend ]; then
-    cd frontend
-    ./update_dependencies.sh
-    cd ..
+    cd frontend || exit 1
+
+    echo "Update frontend dependencies..."
+
+    $script_dir/frontend/update_dependencies.sh
+
+    echo "Updated frontend dependencies."
+
+    cd "$source_dir" || exit 1
 fi
 
 if [ -d src ]; then
-    cd src
-    ./update_dependencies.sh
-    cd ..
+    cd src || exit 1
+
+    echo "Update source dependencies..."
+
+    $script_dir/src/update_dependencies.sh
+
+    echo "Updated source dependencies."
+
+    cd "$source_dir" || exit 1
 fi
 
 echo "Cleanup..."
 
 brew cleanup --prune=0
 
-echo "Finished updating Charon and dependencies."
+echo "Finished updating ${app_name} and dependencies."
