@@ -21,8 +21,6 @@ app_name="${1:-Charon}"
 
 echo "Updating ${app_name} and dependencies..."
 
-PIP=pip3
-
 if [ -n "${BASH_VERSION:-}" ]; then
     script_path="${BASH_SOURCE[0]}"
 elif [ -n "${ZSH_VERSION:-}" ]; then
@@ -51,9 +49,14 @@ mkdir -p "$lists_dir"
 #pipx upgrade-all
 #pipx list > "$lists_dir/pipx_list.txt"
 
-if ! command -v brew &> /dev/null; then
+if ! command -v brew >/dev/null 2>&1; then
     echo 'Installing Homebrew...'
     /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+    if [ -x /opt/homebrew/bin/brew ]; then
+        eval "$(/opt/homebrew/bin/brew shellenv)"
+    elif [ -x /usr/local/bin/brew ]; then
+        eval "$(/usr/local/bin/brew shellenv)"
+    fi
 fi
 
 echo "Update Homebrew..."
@@ -65,7 +68,10 @@ brew list > "$lists_dir/brew_list.txt"
 
 echo "Update all brew casks..."
 
-brew list --cask | xargs brew upgrade --cask --greedy
+casks="$(brew list --cask)"
+if [ -n "$casks" ]; then
+    printf '%s\n' "$casks" | xargs brew upgrade -y --cask --greedy
+fi
 brew list --cask > "$lists_dir/brew_cask_list.txt"
 
 if command -v ollama >/dev/null 2>&1; then
@@ -74,28 +80,28 @@ else
     brew install ollama
 fi
 
-if [ -d frontend ]; then
-    cd frontend || exit 1
+if [ -f frontend/package.json ]; then
+    cd frontend || return 1 2>/dev/null || exit 1
 
     echo "Update frontend dependencies..."
 
-    $script_dir/frontend/update_dependencies.sh
+    "$script_dir/frontend/update_dependencies.sh"
 
     echo "Updated frontend dependencies."
 
-    cd "$source_dir" || exit 1
+    cd "$source_dir" || return 1 2>/dev/null || exit 1
 fi
 
 if [ -d src ]; then
-    cd src || exit 1
+    cd src || return 1 2>/dev/null || exit 1
 
     echo "Update source dependencies..."
 
-    $script_dir/src/update_dependencies.sh
+    "$script_dir/src/update_dependencies.sh"
 
     echo "Updated source dependencies."
 
-    cd "$source_dir" || exit 1
+    cd "$source_dir" || return 1 2>/dev/null || exit 1
 fi
 
 echo "Cleanup..."

@@ -19,6 +19,11 @@ set -o pipefail
 
 echo "Update tool..."
 
+case ":$PATH:" in
+    *":$HOME/.dotnet/tools:"*) ;;
+    *) export PATH="$HOME/.dotnet/tools:$PATH" ;;
+esac
+
 if dotnet tool update --global dotnet-outdated-tool; then
 	echo "Successfully updated"
 else
@@ -27,6 +32,20 @@ fi
 
 echo "Upgrade outdated packages..."
 
-dotnet outdated -u
+if ls ./*.sln >/dev/null 2>&1; then
+    dotnet outdated -u
+elif ls ./*.slnx >/dev/null 2>&1; then
+    found_project=0
+    while IFS= read -r -d '' project_file; do
+        found_project=1
+        dotnet outdated -u "$project_file"
+    done < <(find . -type f \( -name '*.csproj' -o -name '*.fsproj' -o -name '*.vbproj' \) -not -path '*/bin/*' -not -path '*/obj/*' -print0)
+
+    if [ "$found_project" -eq 0 ]; then
+        echo "No .NET project files found."
+    fi
+else
+    dotnet outdated -u
+fi
 
 echo "Finished"
